@@ -21,6 +21,16 @@ the live instance on 2026-11-18** (84 Tasks, 85 ServiceRequests, 50 DiagnosticRe
 | Auth | `labonfhir.authType=Basic` → `BasicAuthInterceptor(userName, password)`; `SSL` → Apache HttpClient with keystore/truststore (mutual TLS) |
 | Switches | `labonfhir.activateFhirPush` (must be `true` to send); connector is active only when `labonfhir.lisUrl` is non-blank |
 
+<div class="stu-note" markdown="1">
+**eRegister build (1.3.1-SNAPeRegister).** Lab orders and results use their own server: **`labonfhir.labUrl`** (Spring
+bean `labFhirClient`; when empty, `labonfhir.lisUrl` as before), with **`labonfhir.lab.userName`** /
+**`labonfhir.lab.password`** for Basic authentication (no authentication when empty; the `labonfhir.userName` credentials
+are never sent to the lab system). `labonfhir.lisUrl` is then the Bonolo Health FHIR server, used only by the
+[Prescription Workflow](prescription-workflow.html) and the [HIV Follow-up Push](hiv-follow-up.html). On this build,
+read `{lisUrl}` on this page as the lab system's URL. The bundle, the Task and the polling are unchanged; the fixes are
+noted below and on the [Findings](findings.html) page (L2, L9, L10).
+</div>
+
 #### Settings on this instance (2026-11-18)
 
 | Global property | Value |
@@ -73,7 +83,7 @@ but that Practitioner is not included in the bundle either.
 | `for` | `Patient/<patient uuid>` |
 | `owner` | `Practitioner/<labonfhir.lisUserUuid>` (default `<lis-user-uuid>`) |
 | `encounter` | `Encounter/<encounter uuid>` |
-| `requester` | `Practitioner/<uuid of first active EncounterProvider>`. Note: this is the **encounter_provider** row's UUID, not the provider's UUID. **Live:** absent on all stored Tasks |
+| `requester` | `Practitioner/<uuid of first active EncounterProvider>`. Note: this is the **encounter_provider** row's UUID, not the provider's UUID. **Live:** absent on all stored Tasks. **eRegister build:** `Practitioner/<provider uuid>` of the first active encounter provider, in both trigger modes (Findings L2) |
 | `location` | `Location/<encounter location uuid>` (Encounter trigger only; not used on this instance) |
 | `authoredOn`, `lastModified` | Set by FHIR2 (**Live:** always present) |
 | `input[]` | Only when `labonfhir.addObsAsTaskInput=true`: one per encounter Obs, `type = Observation.code`, `value = Observation.value` |
@@ -87,7 +97,7 @@ The customised FHIR2 adds fields that stock FHIR2 1.9.0 does not produce. See th
 |---|---|
 | `contained` | One **Specimen**: `type` = concept UUID + DISA `B` "Blood"; `collection.collectedDateTime`. Not referenced from `specimen` (Findings F3) |
 | `identifier` | `ServiceReq_id` = order UUID; `Facility_name`; `Facility_code` (label systems; Findings F2) |
-| `requisition` | `system = "eRegister Lab order number"` (not a valid uri; Findings F1), `value` = eRegister lab order number |
+| `requisition` | `system = "eRegister Lab order number"` (not a valid uri; Findings F1), `value` = eRegister lab order number. Lab on FHIR replaces it with the Task's group identifier when it builds the bundle. **eRegister build:** only when that identifier has a value; before, an empty one wiped the lab order number and the lab rejected the order |
 | `status` / `intent` | always `completed` / `order` (Findings F5) |
 | `code` | concept UUID (no system) + LOINC `20447-9` + DISA `HIVVL` for viral load |
 | `subject.display` | `"<NAME> (Patient Identifier: <id>)"` |
@@ -183,7 +193,9 @@ Shape based on live resources (ids shortened, people synthetic). See also the fu
 #### Failure handling
 On any exception during the transaction, a row is written to `failed_task` (`task_uuid`, `error` = exception message,
 `is_sent = false`). The **Retry Failed Tasks** scheduler task (every 3600 s) rebuilds the same bundle and re-sends it.
-On success it sets `is_sent = true`. Inspect it with `GET /ws/rest/v1/failedtask?sent=false`.
+On success it sets `is_sent = true`. Inspect it with `GET /ws/rest/v1/failedtask?sent=false`. **eRegister build:**
+lab rows have type `LAB` and are re-sent to the lab system; the same table also holds the `PRESCRIPTION` and
+`HIV_FOLLOW_UP` rows of the Bonolo pushes.
 
 ### What gets pulled back from the HAPI server (results)
 
@@ -202,7 +214,7 @@ Writes to OpenMRS (through FHIR2 services, not over HTTP):
 | **Observation** (each result) | `encounter` and `basedOn` set from the local Task, then `FhirObservationService.create()` → `obs`. **Live:** `basedOn` is not served (Findings F6). Codes seen: DISA `HIVVL-HIVVM` + LOINC `70241-5` (copies/ml), DISA `HIVVL-HIVML` + LOINC `51780-5` (log10), DISA `HIVVL-HIVVH` with value `LDL` |
 | **Observation** (derived HIV VL, Lesotho) | If the report code is LOINC `20447-9` or the obs codes include `HIVVL-HIVVM`, `HIVVL-HIVVT`, `70241-5`: creates `HIVTCVLReturnDate` ("Viral load blood results return date"), `HIVTCVLResult` ("Viral Load Result"), `HIVTCVLDATAAbnormal` ("Viral Load Abnormal") and `HIVTCVL` ("HIVTC, Viral Load") with value **"<20" (Less than 20 copies/ml)** or **">=20" (Greater or Equal to 20 copies/ml)**. For low-value codes `HIVVL-HIVVC` / `HIVVL-HIVVH`, `HIVTCVLResult = "Undetectable"`. All codes use system `http://health.gov.ls/laboratory-services/`. **Live:** none of these derived observations were found (Findings L8) |
 | **DiagnosticReport** | `result` replaced with references to the newly created local Obs, `encounter` = Task.encounter → `FhirDiagnosticReportService.create()` |
-| **Task** (update) | `status` copied from the LIS (completed). `output` gets `DiagnosticReport/<id>` with `type` = report code. `FhirTaskService.update()`. **Live:** FHIR2 serves `output.valueReference.reference` as the bare id, without `DiagnosticReport/` (Findings F4) |
+| **Task** (update) | `status` copied from the LIS (completed). `output` gets `DiagnosticReport/<id>` with `type` = report code. `FhirTaskService.update()`, only when a new output was added; **eRegister build:** also when only the status changed (Findings L10). **Live:** FHIR2 serves `output.valueReference.reference` as the bare id, without `DiagnosticReport/` (Findings F4) |
 | `task_request` | new row with `request_date = now` (next poll window start) |
 
 ### Summary: resource flow

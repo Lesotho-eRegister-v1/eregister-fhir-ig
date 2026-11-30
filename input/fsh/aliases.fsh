@@ -13,14 +13,32 @@ Alias: $ciel = https://openconceptlab.org/orgs/CIEL/sources/CIEL
 Alias: $encounter-type = http://fhir.openmrs.org/code-system/encounter-type
 Alias: $location-tag = http://fhir.openmrs.org/ext/location-tag
 Alias: $provider-identifier = http://fhir.openmrs.org/ext/provider/identifier
-// --- Bonolo prescription workflow (draft, 2026-11-23)
+// --- Bonolo Health pushes (prescriptions INT-01, HIV follow-up), implemented in the eRegister Lab on FHIR build
 Alias: $eregister-concept = http://health.gov.ls/fhir/CodeSystem/eregister-concept
-Alias: $id-patient = http://health.gov.ls/fhir/identifier/patient-identifier
-Alias: $id-national = http://health.gov.ls/fhir/identifier/national-id
-Alias: $id-hiv = http://health.gov.ls/fhir/identifier/hiv-program-id
-Alias: $id-new-hiv = http://health.gov.ls/fhir/identifier/new-hiv-program-id
-Alias: $id-prescription = http://health.gov.ls/fhir/identifier/prescription
-Alias: $id-order-number = http://health.gov.ls/fhir/identifier/order-number
-Alias: $id-facility = http://health.gov.ls/fhir/identifier/facility-code
 Alias: $openmrs-medicine = http://fhir.openmrs.org/ext/medicine
 Alias: $contact-point-system = http://hl7.org/fhir/contact-point-system
+Alias: $task-code = http://hl7.org/fhir/CodeSystem/task-code
+// The Bonolo Health CDU FHIR IG (owned by the Bonolo / CDU side; not a dependency of this guide)
+Alias: $bonolo-patient = http://fhir.health.gov.ls/bonolo-cdu/StructureDefinition/bonolo-patient
+Alias: $bonolo-medication-request = http://fhir.health.gov.ls/bonolo-cdu/StructureDefinition/bonolo-medication-request
+Alias: $cdu-fulfilment-task = http://fhir.health.gov.ls/bonolo-cdu/StructureDefinition/cdu-fulfilment-task
+Alias: $ext-pickup-point = http://fhir.health.gov.ls/bonolo-cdu/StructureDefinition/pickup-point
+Alias: $ext-requested-pickup-date = http://fhir.health.gov.ls/bonolo-cdu/StructureDefinition/requested-pickup-date
+Alias: $ext-originating-facility = http://fhir.health.gov.ls/bonolo-cdu/StructureDefinition/originating-facility
+Alias: $art-regimen = http://fhir.health.gov.ls/bonolo-cdu/CodeSystem/art-regimen
+Alias: $cdu-programme = http://fhir.health.gov.ls/bonolo-cdu/CodeSystem/cdu-programme
+// Identifier systems under http://fhir.health.gov.ls/sid/ (labonfhir.identifierSystemBase)
+Alias: $sid-eregister-id = http://fhir.health.gov.ls/sid/eregister-id
+Alias: $sid-national-id = http://fhir.health.gov.ls/sid/national-id
+Alias: $sid-hiv-program-id = http://fhir.health.gov.ls/sid/hiv-program-id
+Alias: $sid-new-hiv-program-id = http://fhir.health.gov.ls/sid/eregister-new-hiv-program-id
+Alias: $sid-order-uuid = http://fhir.health.gov.ls/sid/eregister-order-uuid
+Alias: $sid-cdu-task = http://fhir.health.gov.ls/sid/cdu-fulfilment-task
+Alias: $sid-org-unit = http://fhir.health.gov.ls/sid/dhis2-org-unit
+Alias: $sid-pickup-point = http://fhir.health.gov.ls/sid/pickup-point-code
+Alias: $sid-obs-uuid = http://fhir.health.gov.ls/sid/eregister-obs-uuid
+Alias: $sid-encounter-uuid = http://fhir.health.gov.ls/sid/eregister-encounter-uuid
+Alias: $sid-visit-uuid = http://fhir.health.gov.ls/sid/eregister-visit-uuid
+Alias: $sid-provider-uuid = http://fhir.health.gov.ls/sid/eregister-provider-uuid
+Alias: $sid-location-uuid = http://fhir.health.gov.ls/sid/eregister-location-uuid
+Alias: $sid-facility-code = http://fhir.health.gov.ls/sid/eregister-facility-code

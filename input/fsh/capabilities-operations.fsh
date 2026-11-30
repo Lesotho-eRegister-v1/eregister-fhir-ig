@@ -20,7 +20,7 @@ Title: "Lab on FHIR 1.3.1 (client)"
 * software.version = "1.3.1-SNAPSHOT"
 * fhirVersion = #4.0.1
 * format[0] = #json
-* description = "The calls that the Lab on FHIR module makes to the LIS FHIR server at labonfhir.lisUrl, using HTTP Basic (labonfhir.userName / labonfhir.password) or mutual TLS (labonfhir.authType = SSL)."
+* description = "The calls that the Lab on FHIR module makes to the lab system (LIS) for lab orders and results. In the eRegister build the lab system is labonfhir.labUrl (labonfhir.lisUrl when empty), with HTTP Basic (labonfhir.lab.userName / labonfhir.lab.password; none when empty) or mutual TLS (labonfhir.authType = SSL). The calls to the Bonolo FHIR server are in the Lab on FHIR Bonolo client capability statement."
 * rest[0].mode = #client
 * rest[0].documentation = "Push: one transaction per new lab-order Task. Pull: scheduler 'OpenELIS Pull Task' every 30 s. Retry: scheduler 'Retry Failed Tasks' every 3600 s re-sends rows of the failed_task table."
 * rest[0].interaction[0].code = #transaction
@@ -43,6 +43,49 @@ Title: "Lab on FHIR 1.3.1 (client)"
 * rest[0].resource[1].searchInclude[1] = "DiagnosticReport:subject"
 * rest[0].resource[1].searchParam[0].name = "_id"
 * rest[0].resource[1].searchParam[0].type = #token
+
+Instance: labonfhir-bonolo-client
+InstanceOf: CapabilityStatement
+Usage: #definition
+Title: "Lab on FHIR eRegister build (Bonolo client)"
+* url = "https://lesotho-eregister-v1.github.io/eregister-fhir-ig/CapabilityStatement/labonfhir-bonolo-client"
+* name = "LabOnFHIRBonoloClient"
+* title = "Lab on FHIR eRegister build (Bonolo client)"
+* status = #active
+* publisher = "Lesotho eRegister Team"
+* experimental = false
+* date = "2026-11-30"
+* kind = #capability
+* software.name = "OpenMRS Lab on FHIR module, eRegister build"
+* software.version = "1.3.1-SNAPeRegister"
+* fhirVersion = #4.0.1
+* format[0] = #json
+* description = "The calls that the eRegister Lab on FHIR build makes to the Bonolo Health FHIR server at labonfhir.lisUrl (HTTP Basic with labonfhir.userName / labonfhir.password, or mutual TLS with labonfhir.authType = SSL): Bonolo prescriptions (INT-01), dispensing read-back and HIV follow-up bundles. The client sends resources without FHIR2's narrative."
+* rest[0].mode = #client
+* rest[0].documentation = "Prescriptions: one transaction per ART drug order when an encounter with drug orders is created or updated (labonfhir.activatePrescriptionPush). HIV follow-up: one transaction per form encounter, about 15 s after its last save event (labonfhir.hivFollowUp.activate). Dispensing: scheduler 'Bonolo Fetch Medication Dispenses' every 300 s. Retries: scheduler 'Retry Failed Tasks' every 3600 s."
+* rest[0].interaction[0].code = #transaction
+* rest[0].interaction[0].documentation = "POST [base] with an EregisterCduPublicationBundle (all entries POST with ifNoneExist) or a HivFollowUpBundle (Patient POST with ifNoneExist, other entries PUT by OpenMRS uuid)."
+* rest[0].resource[0].type = #Organization
+* rest[0].resource[0].interaction[0].code = #search-type
+* rest[0].resource[0].interaction[0].documentation = "GET [base]/Organization?identifier=http://fhir.health.gov.ls/sid/dhis2-org-unit|<code>: the facility (IdentifierSourceName of the encounter location's parent) and the CDU (labonfhir.bonolo.cduOrganization). Exactly one match is required; results are cached."
+* rest[0].resource[0].searchParam[0].name = "identifier"
+* rest[0].resource[0].searchParam[0].type = #token
+* rest[0].resource[1].type = #Location
+* rest[0].resource[1].interaction[0].code = #search-type
+* rest[0].resource[1].interaction[0].documentation = "GET [base]/Location?identifier=http://fhir.health.gov.ls/sid/pickup-point-code|<code>: the pickup point (labonfhir.bonolo.pickupPointCodes). Exactly one match is required; results are cached."
+* rest[0].resource[1].searchParam[0].name = "identifier"
+* rest[0].resource[1].searchParam[0].type = #token
+* rest[0].resource[2].type = #MedicationDispense
+* rest[0].resource[2].supportedProfile = Canonical(BonoloMedicationDispense)
+* rest[0].resource[2].interaction[0].code = #search-type
+* rest[0].resource[2].interaction[0].documentation = "GET [base]/MedicationDispense?_lastUpdated=ge{last fetch}&_lastUpdated=le{now}, following 'next' links. The window start is the global property labonfhir.prescription.lastDispenseFetch."
+* rest[0].resource[2].searchParam[0].name = "_lastUpdated"
+* rest[0].resource[2].searchParam[0].type = #date
+* rest[0].resource[3].type = #Bundle
+* rest[0].resource[3].supportedProfile = Canonical(HivFollowUpBundle)
+* rest[0].resource[3].operation[0].name = "validate"
+* rest[0].resource[3].operation[0].definition = "http://hl7.org/fhir/OperationDefinition/Resource-validate"
+* rest[0].resource[3].operation[0].documentation = "POST [base]/Bundle/$validate before each HIV follow-up send (labonfhir.hivFollowUp.validate, default true). Errors stop the send unless labonfhir.hivFollowUp.sendOnValidationError = true."
 
 Instance: lis-server-requirements
 InstanceOf: CapabilityStatement

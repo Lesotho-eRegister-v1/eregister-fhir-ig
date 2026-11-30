@@ -128,19 +128,57 @@ labonfhir-1.3.1-SNAPSHOT.omod
     └── sql/create_trigger.sql      orders (type 3) → test_order
 ```
 
+#### What the eRegister build adds (1.3.1-SNAPeRegister)
+
+The eRegister fork (branch `feature/bonolo-prescription-push`, read from source on 2026-11-30) keeps the lab
+workflow and adds two pushes to the **Bonolo Health FHIR server**. It talks to two FHIR servers:
+
+| Spring bean | Server | Used for | Authentication |
+|---|---|---|---|
+| `labFhirClient` | `labonfhir.labUrl` (empty → `labonfhir.lisUrl`) | Lab orders with their Task, results from completed Tasks, retries of lab Tasks | `labonfhir.lab.userName` / `labonfhir.lab.password` (none when empty), or SSL |
+| `labOrderFhirClient` | `labonfhir.lisUrl` | Bonolo prescriptions (INT-01), MedicationDispense read-back, HIV follow-up bundles, `$validate` | `labonfhir.userName` / `labonfhir.password`, or SSL. Uses its own FHIR context without FHIR2's narrative generator |
+
+```
+labonfhir-1.3.1-SNAPeRegister.omod   (additions)
+├── web/controller/PrescriptionPreviewController  → GET  /ws/rest/v1/labonfhir/prescription/preview
+├── web/controller/HivFollowUpController          → GET  …/labonfhir/hivfollowup/preview, POST …/dryrun, POST …/send
+└── org/openmrs/module/labonfhir/api/
+    ├── fhir/                     shared clean-up for the Bonolo server's write rules
+    │   ├── Patients              makes a Patient meet bonolo-patient
+    │   ├── Codings               systems on system-less codings; readable server errors
+    │   ├── ServiceRequests       URI identifier systems, referenced contained Specimen
+    │   └── BundleEntries         PUT entries with fullUrl (withdrawn prescription bundle, preview)
+    ├── prescription/             Bonolo prescriptions (INT-01)
+    │   ├── PrescriptionEncounterListener   on Encounter CREATED / UPDATED
+    │   ├── CduPublicationBuilder           one Patient + MedicationRequest + Task bundle per ART drug order
+    │   ├── BonoloDirectory                 finds facility, CDU and pickup point on the Bonolo server
+    │   ├── PrescriptionSender              POSTs the bundles; failures → failed_task (PRESCRIPTION)
+    │   ├── FetchMedicationDispenses        scheduler “Bonolo Fetch Medication Dispenses” (300 s)
+    │   └── PrescriptionBundleBuilder       withdrawn design; helpers and the preview endpoint
+    └── hivfollowup/              HIV Treatment and Care Follow Up 2026 bundle
+        ├── HivFollowUpEncounterListener    Encounter / Obs / Order events, sends 15 s after the last one
+        ├── HivFollowUpBundleBuilder        Patient, Encounters, Practitioners, Locations, Observations (+ orders)
+        ├── BonoloObservationMapper         the Bonolo Health section as Observations
+        ├── LabServiceRequestMapper, MedicationRequestMapper   orders (labonfhir.hivFollowUp.includeOrders)
+        ├── HivFollowUpSender               $validate, dry run, POST; failures → failed_task (HIV_FOLLOW_UP)
+        └── HivFollowUpConfig, IdentifierSystems, ConceptCodings
+```
+
+See [Prescription Workflow](prescription-workflow.html) and [HIV Follow-up Push](hiv-follow-up.html).
+
 #### Components and responsibilities
 
 | Component | Key behaviour (from bytecode) |
 |---|---|
 | `LabOnFhirActivator.started()` | Autowires itself, gives the daemon token to `LabOrderManager`, calls `enableLisConnector()` if `isLisEnabled()` (i.e. `labonfhir.lisUrl` non-blank). Creates or updates a `FhirPatientIdentifierSystem` named **"OpenLIS ID System"** that maps identifier type `labonfhir.openmrsPatientIdentifier.uuid` → `labonfhir.lisIdentifierSystem.url`. |
-| `LabOrderManager` | A `GlobalPropertyListener` for `labonfhir.lisUrl`: if the value is set it enables the connector, if blank it disables it. `enableLisConnector()` subscribes `OrderCreationListener` to `Event.subscribe(Order.class, CREATED)` **or** `EncounterCreationListener` to `(Encounter.class, CREATED)` depending on `labonfhir.labUpdateTriggerObject`. |
+| `LabOrderManager` | A `GlobalPropertyListener` for `labonfhir.lisUrl`: if the value is set it enables the connector, if blank it disables it. `enableLisConnector()` subscribes `OrderCreationListener` to `Event.subscribe(Order.class, CREATED)` **or** `EncounterCreationListener` to `(Encounter.class, CREATED)` depending on `labonfhir.labUpdateTriggerObject`. **eRegister build:** it also switches on the prescription and HIV follow-up pushes when their settings allow. |
 | `OrderCreationListener` | Reads `uuid` from the JMS `MapMessage`, loads the `Order`, calls `LabOrderHandler.createOrder(order)`, then `sendTask(task)`. Runs in a daemon thread. |
 | `EncounterCreationListener` | Same, but for an `Encounter`, so one Task covers all orders in the encounter. |
 | `LabOrderHandler.createOrder(Order)` | Applies the concept filter `labonfhir.orderTestUuids`, optionally adds encounter Obs as `Task.input` (type=obs.code, value=obs.value), builds a Task and **persists it locally through `FhirTaskService.create()`**. |
 | `LabCreationListener.createLabBundle(Task)` | Uses FHIR2 `FhirTaskService.searchForTasks(_id=task, _include=Task:patient, Task:owner, Task:encounter, Task:based-on)` to gather resources, then adds Location, ServiceRequest supportingInfo Observations (with DISA codes) and DiagnosticReports, and wraps everything in a **transaction Bundle with PUT entries**. |
 | `LabCreationListener.sendTask(Task)` | If `activateFhirPush` is on, sends `client.transaction().withBundle(bundle).execute()`. On exception it writes a `FailedTask(taskUuid, error, isSent=false)`. |
 | `FetchTaskUpdates` | Polls the LIS and imports results (see [Lab Workflow](lab-workflow.html)). Stores the poll time in `task_request`. |
-| `RetryFailedTasks` | For every `failed_task` row it re-reads the Task from FHIR2, rebuilds the bundle and re-POSTs the transaction. On success it sets `is_sent=true`. |
+| `RetryFailedTasks` | For every `failed_task` row it re-reads the Task from FHIR2, rebuilds the bundle and re-POSTs the transaction. On success it sets `is_sent=true`. **eRegister build:** rows also have a type: `LAB` (re-sent to the lab system), `PRESCRIPTION` and `HIV_FOLLOW_UP` (rebuilt from current data and re-sent to the Bonolo server; key = encounter UUID). |
 | `FailedTaskResource` | REST resource `v1/failedtask` (OpenMRS 2.*/3.*). Read-only: `GET` list/search (`?sent=true|false`), `GET /{uuid}`. Properties: `uuid`, `taskUuid`, `error`, `isSent`, `display`. Create, update and delete throw "Unimplemented". |
 
 #### Outbound sequence (Order trigger)

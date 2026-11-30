@@ -1,9 +1,10 @@
 // ---------------------------------------------------------------------------
-// Terminology and identifier systems for the Bonolo prescription workflow.
-// STATUS: DRAFT. This describes an agreed design (2026-11-23) that is NOT yet
-// implemented. Concept UUIDs and names come from the eRegister concept
-// dictionary release of 2026-11-06. The http://health.gov.ls/fhir/... URLs are
-// proposed and must be confirmed by the Lesotho MoH before go-live.
+// Terminology and identifier systems of the Bonolo Health pushes (prescriptions
+// INT-01 and HIV follow-up), as implemented in the eRegister Lab on FHIR build.
+// Concept UUIDs and names come from the eRegister concept dictionary (release
+// 2026-11-06, checked against the instance on 2026-11-30). The
+// http://health.gov.ls/fhir/... concept system URL is in use on the wire but
+// still needs Lesotho MoH confirmation, so these artifacts stay draft.
 // ---------------------------------------------------------------------------
 
 CodeSystem: EregisterConcept
@@ -11,9 +12,9 @@ Id: eregister-concept
 Title: "eRegister OpenMRS concepts (fragment)"
 Description: """
 OpenMRS concepts of the Lesotho eRegister concept dictionary, identified by their concept **UUID**. FHIR2 emits these
-UUIDs as codings **without a system**; the prescription push adds this system so that ValueSets and profiles can bind to
-them. This fragment lists only the concepts the Bonolo prescription workflow uses: the *Bonolo Health* questions and
-their answers, and the regimen used in the example. Displays are the concepts' English names.
+UUIDs as codings **without a system**; the Bonolo pushes (HIV follow-up bundle, prescription preview) add this system
+before sending. This fragment lists only the concepts this guide uses: the *Bonolo Health* questions and their answers,
+the *Dispensed* concept and the regimen used in the examples. Displays are the concepts' English names.
 """
 * ^url = $eregister-concept
 * ^status = #draft
@@ -108,6 +109,16 @@ their answers, and the regimen used in the example. Displays are the concepts' E
 * #b27b4ae3-309b-48bb-b136-e00840aa2d48 "Health Post, Ratau" "Pickup site. Answer to Outreach/Health Post Pickup location Maseru."
 * #d0be639d-2733-464d-a163-e0fb1f03d642 "Health Post, Setibing" "Pickup site. Answer to Outreach/Health Post Pickup location Maseru."
 * #225b0d93-d4b9-46b0-bbb2-1bce82c9107c "1j=TDF-3TC-DTG" "ART regimen (answer to HIVTC, ART Regimen). Used in the example."
+* #887d6e74-5bda-4dbc-b011-8debcf16abcf "Bonolo Health" "Obs group: the Bonolo Health section of the HIV Treatment and Care Follow Up 2026 form."
+* #b852cc59-30d0-4ac4-b793-778cb36f2922 "Type of Visit" "Question (coded), Bonolo Health section."
+* #c20d29b8-10ae-4503-acc5-616f9360ddd0 "New" "Answer to Type of Visit."
+* #a22bfb7f-ef8d-44cc-b98e-11aed3305c1c "Revisit" "Answer to Type of Visit."
+* #0de6af91-fe5f-4d61-9be6-fa80d5869c06 "Restarted" "Answer to Type of Visit."
+* #0ddc8607-586a-4beb-bd78-c22f45a08054 "MDR-TB, Any known drug allergies" "Question (coded Yes/No/Unknown), labelled \"Any known drug allergies\" in the Bonolo Health section."
+* #3b75cc72-924b-4d36-8891-95484287495e "Unknown" "Answer to MDR-TB, Any known drug allergies."
+* #9e29ee3b-c125-457e-b333-0461db54079a "If yes, please specify" "Question (text), Bonolo Health section. Not sent by default."
+* #4e9024a3-fe68-4847-bdde-838d67f9c4b4 "HIVTC, Bonolo Health days till next collection date" "Question (numeric), Bonolo Health section. Not sent by default."
+* #ff0d6d6a-e276-11e4-900f-080027b662ec "Dispensed" "Bahmni order attribute (Boolean), saved as an obs linked to the drug order when a MedicationDispense is completed."
 
 ValueSet: BonoloPickupQuestions
 Id: bonolo-pickup-questions
@@ -115,7 +126,7 @@ Title: "Bonolo pickup-point questions"
 Description: """
 The nine questions of the *Bonolo Health* form section that record where a patient collects medication. Which question
 was answered gives the **pickup type and district** (e.g. *E-locker Pickup Location Maseru*); the answer gives the
-**site**. Used as `Observation.code` in [Bonolo Pickup Point Observation](StructureDefinition-bonolo-pickup-point-observation.html).
+**site**. The prescription push maps the site to a Collect & Go pickup-point code (`labonfhir.bonolo.pickupPointCodes`).
 *Outreach/Health Post Pickup location Mafeteng* and *… Mohales Hoek* have no answers in the dictionary yet.
 """
 * ^status = #draft
@@ -226,63 +237,90 @@ Description: "Answers of *Pick-up District*."
 * $eregister-concept#bd84b856-7699-49d9-a8cf-baad451d54d1 "Pick-up District Maseru"
 
 // --- Identifier systems ------------------------------------------------------
+// Systems eRegister mints under labonfhir.identifierSystemBase
+// (http://fhir.health.gov.ls/sid/) for data the Bonolo CDU IG does not cover.
+// The Bonolo IG's own systems (eregister-id, national-id, hiv-program-id,
+// eregister-order-uuid, cdu-fulfilment-task, dhis2-org-unit,
+// pickup-point-code) are defined by that IG and only listed on the
+// Identifiers and Terminology page.
 
-RuleSet: DraftNamingSystem(name, url, desc)
+RuleSet: EregisterNamingSystem(name, url, desc)
 * name = "{name}"
 * description = "{desc}"
 * status = #draft
 * kind = #identifier
-* date = "2026-11-23"
+* date = "2026-11-30"
 * publisher = "Lesotho eRegister Team"
 * uniqueId[0].type = #uri
 * uniqueId[0].value = "{url}"
 * uniqueId[0].preferred = true
 
-Instance: ls-patient-identifier
-InstanceOf: NamingSystem
-Usage: #definition
-Title: "Bahmni Patient Identifier"
-Description: "The Bahmni primary patient ID (identifier type *Patient Identifier*, 81433852-3f10-11e4-adec-0800271c1b75, required, prefix e.g. B1011). Mapped in fhir_patient_identifier_system and set as labonfhir.openmrsPatientIdentifier.uuid / labonfhir.lisIdentifierSystem.url."
-* insert DraftNamingSystem(LSPatientIdentifier, http://health.gov.ls/fhir/identifier/patient-identifier, The Bahmni primary patient ID [identifier type Patient Identifier].)
-
-Instance: ls-national-id
-InstanceOf: NamingSystem
-Usage: #definition
-Title: "Lesotho National ID"
-Description: "Identifier type *National ID* (0d2ac572-8de3-46c8-9976-1f78899c599f), 12 digits, optional."
-* insert DraftNamingSystem(LSNationalId, http://health.gov.ls/fhir/identifier/national-id, Lesotho National ID [identifier type National ID].)
-
-Instance: ls-hiv-program-id
-InstanceOf: NamingSystem
-Usage: #definition
-Title: "HIV Program ID"
-Description: "Identifier type *HIV Program ID* (5c1e8ae2-33c6-11e8-8236-0242ac110002)."
-* insert DraftNamingSystem(LSHivProgramId, http://health.gov.ls/fhir/identifier/hiv-program-id, HIV Program ID [identifier type HIV Program ID].)
-
-Instance: ls-new-hiv-program-id
+Instance: eregister-new-hiv-program-id
 InstanceOf: NamingSystem
 Usage: #definition
 Title: "New HIV Program ID"
-Description: "Identifier type *New HIV Program ID* (d778362c-9d6a-4f97-bb5d-e3ea89580742), used at stage 2 sites. Receivers prefer it over HIV Program ID when both are present."
-* insert DraftNamingSystem(LSNewHivProgramId, http://health.gov.ls/fhir/identifier/new-hiv-program-id, New HIV Program ID [identifier type New HIV Program ID]. Preferred over HIV Program ID.)
+Description: "Patient.identifier for identifier type *New HIV Program ID* (d778362c-9d6a-4f97-bb5d-e3ea89580742), used at stage 2 sites. Kept apart from hiv-program-id because the Bonolo patient profile allows only one of those."
+* insert EregisterNamingSystem(EregisterNewHivProgramId, http://fhir.health.gov.ls/sid/eregister-new-hiv-program-id, New HIV Program ID [identifier type New HIV Program ID].)
 
-Instance: ls-prescription-number
+Instance: eregister-obs-uuid
 InstanceOf: NamingSystem
 Usage: #definition
-Title: "Prescription number"
-Description: "MedicationRequest.groupIdentifier: the UUID of the OpenMRS encounter in which the drug orders were written. Every drug line of one prescription carries the same value."
-* insert DraftNamingSystem(LSPrescriptionNumber, http://health.gov.ls/fhir/identifier/prescription, Prescription number [the OpenMRS encounter UUID shared by all drug lines].)
+Title: "eRegister obs UUID"
+Description: "Observation.identifier in the HIV follow-up bundle: the OpenMRS obs UUID (also the Observation id)."
+* insert EregisterNamingSystem(EregisterObsUuid, http://fhir.health.gov.ls/sid/eregister-obs-uuid, OpenMRS obs UUID.)
 
-Instance: ls-order-number
+Instance: eregister-encounter-uuid
 InstanceOf: NamingSystem
 Usage: #definition
-Title: "OpenMRS order number"
-Description: "MedicationRequest.identifier: the OpenMRS order number of one drug line (e.g. ORD-1234), as shown in Bahmni."
-* insert DraftNamingSystem(LSOrderNumber, http://health.gov.ls/fhir/identifier/order-number, OpenMRS order number of one drug line.)
+Title: "eRegister encounter UUID"
+Description: "Encounter.identifier for an OpenMRS encounter (FHIR2 serves encounters and visits both as Encounter)."
+* insert EregisterNamingSystem(EregisterEncounterUuid, http://fhir.health.gov.ls/sid/eregister-encounter-uuid, OpenMRS encounter UUID.)
 
-Instance: ls-facility-code
+Instance: eregister-visit-uuid
 InstanceOf: NamingSystem
 Usage: #definition
-Title: "Facility code"
-Description: "Location.identifier of the originating facility: the value of the location attribute *IdentifierSourceName* (type c1e403a0-3f10-11e4-adec-0800271c1b75) on the encounter location's parent location."
-* insert DraftNamingSystem(LSFacilityCode, http://health.gov.ls/fhir/identifier/facility-code, Facility code [location attribute IdentifierSourceName of the parent location].)
+Title: "eRegister visit UUID"
+Description: "Encounter.identifier for an OpenMRS visit, the parent (partOf) of the form encounter."
+* insert EregisterNamingSystem(EregisterVisitUuid, http://fhir.health.gov.ls/sid/eregister-visit-uuid, OpenMRS visit UUID.)
+
+Instance: eregister-provider-uuid
+InstanceOf: NamingSystem
+Usage: #definition
+Title: "eRegister provider UUID"
+Description: "Practitioner.identifier: the OpenMRS provider UUID, which FHIR2 also uses as the Practitioner id."
+* insert EregisterNamingSystem(EregisterProviderUuid, http://fhir.health.gov.ls/sid/eregister-provider-uuid, OpenMRS provider UUID.)
+
+Instance: eregister-location-uuid
+InstanceOf: NamingSystem
+Usage: #definition
+Title: "eRegister location UUID"
+Description: "Location.identifier: the OpenMRS location UUID."
+* insert EregisterNamingSystem(EregisterLocationUuid, http://fhir.health.gov.ls/sid/eregister-location-uuid, OpenMRS location UUID.)
+
+Instance: eregister-facility-code
+InstanceOf: NamingSystem
+Usage: #definition
+Title: "eRegister facility code"
+Description: "Location.identifier: the value of the location attribute *IdentifierSourceName* (type c1e403a0-3f10-11e4-adec-0800271c1b75), e.g. B2148. Not the DHIS2 org-unit code."
+* insert EregisterNamingSystem(EregisterFacilityCode, http://fhir.health.gov.ls/sid/eregister-facility-code, Facility code [location attribute IdentifierSourceName].)
+
+Instance: eregister-order-number
+InstanceOf: NamingSystem
+Usage: #definition
+Title: "eRegister order number"
+Description: "ServiceRequest/MedicationRequest.identifier: the OpenMRS order number, e.g. ORD-651 (HIV follow-up bundle with labonfhir.hivFollowUp.includeOrders)."
+* insert EregisterNamingSystem(EregisterOrderNumber, http://fhir.health.gov.ls/sid/eregister-order-number, OpenMRS order number.)
+
+Instance: eregister-lab-order-number
+InstanceOf: NamingSystem
+Usage: #definition
+Title: "eRegister lab order number"
+Description: "ServiceRequest.identifier: the lab order number FHIR2 generates in ServiceRequest.requisition, e.g. BDEP000651 (HIV follow-up bundle with labonfhir.hivFollowUp.includeOrders)."
+* insert EregisterNamingSystem(EregisterLabOrderNumber, http://fhir.health.gov.ls/sid/eregister-lab-order-number, eRegister lab order number.)
+
+Instance: eregister-drug-uuid
+InstanceOf: NamingSystem
+Usage: #definition
+Title: "eRegister drug UUID"
+Description: "Medication.identifier: the OpenMRS drug UUID, which FHIR2 also uses as the Medication id (HIV follow-up bundle with labonfhir.hivFollowUp.includeOrders)."
+* insert EregisterNamingSystem(EregisterDrugUuid, http://fhir.health.gov.ls/sid/eregister-drug-uuid, OpenMRS drug UUID.)
