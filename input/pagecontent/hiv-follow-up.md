@@ -87,7 +87,8 @@ takes effect without a restart; the existence check runs only at module start.
 #### Questions outside the section
 
 `labonfhir.hivFollowUp.formFields` (comma-separated concept UUIDs) lists other questions of the form to send. Default:
-*Return visit date* (`88489023-783b-4021-b7a9-05ca9877bf67`), the next clinical visit date. Each answer becomes a
+*Return visit date* (`88489023-783b-4021-b7a9-05ca9877bf67`; its fully specified name, which the Observation's code
+display carries, is *ART, Follow-up date*), the next clinical visit date. Each answer becomes a
 **standalone Observation** (no parent, not in any `hasMember`) with the same common elements; a date has day precision.
 A voided answer, or one in a voided group, is re-sent as `entered-in-error`.
 
@@ -116,6 +117,65 @@ These are OpenMRS REST endpoints under `/ws/rest/v1`. They work whether or not t
 | `GET /openmrs/ws/rest/v1/labonfhir/hivfollowup/preview?encounter=<uuid>` | The bundle that would be sent, as FHIR JSON, or an OperationOutcome with the reason nothing would be sent. Reads only |
 | `POST /openmrs/ws/rest/v1/labonfhir/hivfollowup/dryrun?encounter=<uuid>` | Builds, validates (if enabled) and writes the bundle and the outcome to the dry-run directory. Never POSTs the bundle. Returns an OperationOutcome naming the file and listing the validation issues |
 | `POST /openmrs/ws/rest/v1/labonfhir/hivfollowup/send?encounter=<uuid>` | Builds, validates and POSTs the bundle now. Returns the server's transaction response, or an OperationOutcome if it was not sent |
+
+### Checking what was sent
+
+**In the log.** A send that fails, or a bundle that `$validate` rejects, is logged as an error and stored in
+`failed_task`. A successful send ("Sent HIV follow-up bundle of encounter …") and a skipped one ("… not sent: <reason>")
+are logged at **INFO**. An instance that logs only warnings and errors shows nothing for them: set the level of
+`org.openmrs.module.labonfhir` to INFO to see them. The prescription push (INT-01) logs "Published Bonolo prescription …"
+and "… not published: <reason>" the same way.
+
+```sql
+-- failed or refused sends, most recent first
+SELECT id, task_type, task_uuid AS encounter_or_order, error, date_created, date_changed
+FROM failed_task WHERE voided = 0 ORDER BY id DESC LIMIT 20;
+```
+
+**What the module sends for a patient, from the OpenMRS database.** It follows the module's rules (the Bonolo Health
+group, its members listed in `bonoloFields`, the questions in `formFields`), so it lists the Observations of every
+encounter of the form, with the id each has on the server. Replace `<eRegister ID>`.
+
+```sql
+SELECT e.uuid AS encounter, e.encounter_datetime, o.uuid AS observation_id,
+       CASE WHEN c.concept_id = bg.concept_id THEN 'parent'
+            WHEN g.concept_id = bg.concept_id THEN 'member' ELSE 'standalone' END AS kind,
+       cn.name AS question,
+       COALESCE(acn.name, o.value_text, DATE_FORMAT(o.value_datetime, '%Y-%m-%d'), o.value_numeric) AS answer,
+       IF(o.voided = 1 OR g.voided = 1, 'entered-in-error', 'final') AS status
+FROM obs o
+JOIN encounter e ON e.encounter_id = o.encounter_id
+JOIN concept c ON c.concept_id = o.concept_id
+JOIN concept bg ON bg.uuid = '887d6e74-5bda-4dbc-b011-8debcf16abcf'          -- Bonolo Health group
+LEFT JOIN obs g ON g.obs_id = o.obs_group_id
+LEFT JOIN concept_name cn  ON cn.concept_id = o.concept_id  AND cn.locale = 'en'  AND cn.concept_name_type = 'FULLY_SPECIFIED'  AND cn.voided = 0
+LEFT JOIN concept_name acn ON acn.concept_id = o.value_coded AND acn.locale = 'en' AND acn.concept_name_type = 'FULLY_SPECIFIED' AND acn.voided = 0
+JOIN patient_identifier pi ON pi.patient_id = e.patient_id AND pi.voided = 0 AND pi.identifier = '<eRegister ID>'
+WHERE e.voided = 0
+  AND o.form_namespace_and_path LIKE 'Bahmni^HIV Treatment and Care Follow Up 2026.%'
+  AND (c.concept_id = bg.concept_id
+       OR (g.concept_id = bg.concept_id AND FIND_IN_SET(c.uuid,
+             (SELECT property_value FROM global_property WHERE property = 'labonfhir.hivFollowUp.bonoloFields')))
+       OR FIND_IN_SET(c.uuid, COALESCE(
+             (SELECT property_value FROM global_property WHERE property = 'labonfhir.hivFollowUp.formFields'),
+             '88489023-783b-4021-b7a9-05ca9877bf67')))
+ORDER BY e.encounter_datetime DESC, FIELD(kind, 'parent', 'member', 'standalone'), o.obs_id;
+```
+
+It lists what the module *would* send; whether it did is in the log and `failed_task` (above) or on the server (below).
+The [preview endpoint](#rest-endpoints) shows the whole bundle of one encounter.
+
+**What the server holds.** Search `{lisUrl}` with the module's credentials (`Accept: application/fhir+json`). The
+Patient has an id the server assigned, so it is found by its eRegister ID; Encounters and Observations are stored under
+their OpenMRS UUIDs. Encode `|` as `%7C` and a `/` in the eRegister ID as `%2F`.
+
+| Question | Search |
+|---|---|
+| The patient (and the server's Patient id) | `GET Patient?identifier=http://fhir.health.gov.ls/sid/eregister-id%7C<eRegister ID>` |
+| All the patient's Observations | `GET Observation?subject:Patient.identifier=http://fhir.health.gov.ls/sid/eregister-id%7C<eRegister ID>&_sort=-date`, or, if the server does not allow chaining, `GET Observation?subject=Patient/<server Patient id>&_sort=-date` |
+| The Observations of one encounter | `GET Observation?encounter=Encounter/<encounter UUID>` |
+| A Bonolo Health group with its members | `GET Observation?_id=<group obs UUID>&_include=Observation:has-member` |
+| One Observation | `GET Observation/<obs UUID>`, or `GET Observation?identifier=http://fhir.health.gov.ls/sid/eregister-obs-uuid%7C<obs UUID>` |
 
 ### Configuration
 
