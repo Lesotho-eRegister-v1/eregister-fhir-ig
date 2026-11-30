@@ -3,3 +3,5 @@ output/
 temp/
 template/
 fsh-generated/
+_genonce.sh
+_updatePublisher.sh

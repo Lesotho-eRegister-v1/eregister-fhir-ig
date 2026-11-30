@@ -46,7 +46,7 @@ jobs:
           curl -L -o input-cache/publisher.jar https://github.com/HL7/fhir-ig-publisher/releases/latest/download/publisher.jar
 
       - name: Build IG
-        run: java -Xmx6g -jar input-cache/publisher.jar -ig .
+        run: java -Xmx6g -jar input-cache/publisher.jar -ig . -trust-template "fhir2.base.template"
 
       - uses: actions/configure-pages@v5
 
