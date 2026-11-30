@@ -8,7 +8,7 @@ Instance: example-cdu-patient
 InstanceOf: EregisterCduPatient
 Usage: #inline
 Title: "CDU patient"
-Description: "Synthetic patient after the push has filtered identifiers, typed the Primary Contact and removed person-attribute extensions."
+Description: "Synthetic patient after the push has filtered identifiers, typed the Primary and Secondary Contacts and removed person-attribute extensions."
 * meta.profile[+] = $bonolo-patient
 * identifier[eregisterId].system = $sid-eregister-id
 * identifier[eregisterId].value = "B10110000001"
@@ -23,6 +23,10 @@ Description: "Synthetic patient after the push has filtered identifiers, typed t
 * telecom[0].system = #phone
 * telecom[0].use = #mobile
 * telecom[0].value = "50000000"
+* telecom[1].system = #phone
+* telecom[1].use = #mobile
+* telecom[1].value = "60000000"
+* telecom[1].rank = 2
 * gender = #female
 * birthDate = "1988-07-03"
 

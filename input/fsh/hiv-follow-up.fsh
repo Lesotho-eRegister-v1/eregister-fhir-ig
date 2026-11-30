@@ -13,7 +13,9 @@ One answer of the *Bonolo Health* section of the *HIV Treatment and Care Follow 
 The section (obs group, concept `887d6e74-…`) becomes a parent Observation with no value whose `hasMember` points to one
 Observation per configured question that has an answer (`labonfhir.hivFollowUp.bonoloFields`). The id is the OpenMRS obs
 UUID. When Bahmni voids an obs on edit, the same id is re-sent with status `entered-in-error` and left out of the
-parent's `hasMember`.
+parent's `hasMember`. Questions of the form outside the section (`labonfhir.hivFollowUp.formFields`, default *Return
+visit date*) are sent as standalone Observations without a parent, and only when the encounter has a Bonolo Health
+section to send.
 """
 * insert ImplementedProfile
 * obeys hiv-obs-status and hiv-obs-group-value and hiv-obs-concept-system
@@ -194,6 +196,7 @@ Usage: #inline
 * hasMember[2].reference = "urn:uuid:3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a04"
 * hasMember[3].reference = "urn:uuid:3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a05"
 * hasMember[4].reference = "urn:uuid:3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a06"
+* hasMember[5].reference = "urn:uuid:3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a07"
 
 Instance: example-hiv-type-of-visit
 InstanceOf: HivFollowUpBonoloObservation
@@ -237,8 +240,24 @@ Usage: #inline
 * insert HivObsBase(3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a06)
 * code = $eregister-concept#0ddc8607-586a-4beb-bd78-c22f45a08054 "MDR-TB, Any known drug allergies"
 * code.text = "MDR-TB, Any known drug allergies"
-* valueCodeableConcept = $eregister-concept#b497171e-0410-4d8d-bbd4-7e1a8f8b504e "No"
-* valueCodeableConcept.text = "No"
+* valueCodeableConcept = $eregister-concept#a2065636-5326-40f5-aed6-0cc2cca81ccc "Yes"
+* valueCodeableConcept.text = "Yes"
+
+Instance: example-hiv-drug-allergy-details
+InstanceOf: HivFollowUpBonoloObservation
+Usage: #inline
+* insert HivObsBase(3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a07)
+* code = $eregister-concept#9e29ee3b-c125-457e-b333-0461db54079a "If yes, please specify"
+* code.text = "If yes, please specify"
+* valueString = "Cotrimoxazole"
+
+Instance: example-hiv-return-visit-date
+InstanceOf: HivFollowUpBonoloObservation
+Usage: #inline
+* insert HivObsBase(3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a08)
+* code = $eregister-concept#88489023-783b-4021-b7a9-05ca9877bf67 "Return visit date"
+* code.text = "Return visit date"
+* valueDateTime = "2027-02-19"
 
 RuleSet: HivPut(index, type, uuid, instance)
 * entry[{index}].fullUrl = "urn:uuid:{uuid}"
@@ -249,7 +268,7 @@ RuleSet: HivPut(index, type, uuid, instance)
 Instance: example-hiv-follow-up-bundle
 InstanceOf: HivFollowUpBundle
 Title: "HIV follow-up bundle of one encounter"
-Description: "The Bonolo Health section of one HIV Treatment and Care Follow Up 2026 encounter (Type of Visit, pickup type, district and site, drug allergies), with the resources it refers to. Orders are not included (labonfhir.hivFollowUp.includeOrders = false)."
+Description: "The Bonolo Health section of one HIV Treatment and Care Follow Up 2026 encounter (Type of Visit, pickup type, district and site, drug allergies and their details) and the Return visit date, with the resources it refers to. Orders are not included (labonfhir.hivFollowUp.includeOrders = false)."
 * type = #transaction
 * entry[0].fullUrl = "urn:uuid:5b0f8a4e-7d0c-4f43-9a1e-2c3d4e5f6a01"
 * entry[0].resource = example-hiv-patient
@@ -266,3 +285,5 @@ Description: "The Bonolo Health section of one HIV Treatment and Care Follow Up 
 * insert HivPut(8, Observation, 3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a04, example-hiv-district)
 * insert HivPut(9, Observation, 3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a05, example-hiv-e-locker-maseru)
 * insert HivPut(10, Observation, 3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a06, example-hiv-drug-allergies)
+* insert HivPut(11, Observation, 3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a07, example-hiv-drug-allergy-details)
+* insert HivPut(12, Observation, 3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a08, example-hiv-return-visit-date)

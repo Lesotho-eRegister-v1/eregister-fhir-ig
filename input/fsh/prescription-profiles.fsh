@@ -23,7 +23,7 @@ Title: "eRegister CDU Patient"
 Description: """
 The Patient that eRegister sends to the Bonolo FHIR server, in INT-01 prescriptions and in HIV follow-up bundles. It
 starts from FHIR2's Patient, then (`PrescriptionBundleBuilder.filterPatient`, `Patients.conform`): keeps only four
-identifier types, each with a system; keeps only the *Primary Contact* phone; removes the OpenMRS person-attribute
+identifier types, each with a system; keeps only the *Primary Contact* and *Secondary Contact* phones; removes the OpenMRS person-attribute
 extensions; keeps only names with a family and a given name; drops `maritalStatus` and `photo`; and declares the Bonolo
 `bonolo-patient` profile. Always sent as `POST Patient` with `ifNoneExist=identifier=<eregister-id system>|<value>`, so the
 server's existing patient is reused.
@@ -64,13 +64,15 @@ server's existing patient is reused.
 * birthDate ^comment = "If OpenMRS marks the birth date as estimated, FHIR2 reduces its precision to the year (over 5 years old) or year and month."
 * maritalStatus 0..0
 * photo 0..0
-* telecom 0..1 MS
-* telecom ^short = "Primary Contact (person attribute telephoneNumber), only if it is 8 digits"
+* telecom 0..2 MS
+* telecom ^short = "Primary Contact (person attribute telephoneNumber), then Secondary Contact (person attribute primaryContact, rank 2); each only if it is 8 digits"
+* telecom ^comment = "The Bonolo bonolo-patient profile has not been checked for a second phone. If it allows only one, the server refuses a Patient with a Secondary Contact."
 * telecom.system 1..1
 * telecom.system = #phone (exactly)
 * telecom.use 1..1
 * telecom.use = #mobile (exactly)
 * telecom.value 1..1
+* telecom.rank ^short = "2 on the Secondary Contact; absent on the Primary Contact"
 * telecom obeys eregister-phone-1
 * address MS
 * address ^comment = "Sent as FHIR2 produces it."
@@ -81,7 +83,7 @@ Expression: "meta.profile.where($this = 'http://fhir.health.gov.ls/bonolo-cdu/St
 Severity: #error
 
 Invariant: eregister-phone-1
-Description: "The Primary Contact is an 8-digit Lesotho number."
+Description: "Each phone (Primary or Secondary Contact) is an 8-digit Lesotho number."
 Expression: "value.matches('^[0-9]{8}$')"
 Severity: #error
 

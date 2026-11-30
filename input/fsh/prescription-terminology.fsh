@@ -116,7 +116,8 @@ the *Dispensed* concept and the regimen used in the examples. Displays are the c
 * #0de6af91-fe5f-4d61-9be6-fa80d5869c06 "Restarted" "Answer to Type of Visit."
 * #0ddc8607-586a-4beb-bd78-c22f45a08054 "MDR-TB, Any known drug allergies" "Question (coded Yes/No/Unknown), labelled \"Any known drug allergies\" in the Bonolo Health section."
 * #3b75cc72-924b-4d36-8891-95484287495e "Unknown" "Answer to MDR-TB, Any known drug allergies."
-* #9e29ee3b-c125-457e-b333-0461db54079a "If yes, please specify" "Question (text), Bonolo Health section. Not sent by default."
+* #9e29ee3b-c125-457e-b333-0461db54079a "If yes, please specify" "Question (text), Bonolo Health section: the drug allergy details."
+* #88489023-783b-4021-b7a9-05ca9877bf67 "Return visit date" "Question (date) of the form outside the Bonolo Health section: the next clinical visit. Sent through labonfhir.hivFollowUp.formFields."
 * #4e9024a3-fe68-4847-bdde-838d67f9c4b4 "HIVTC, Bonolo Health days till next collection date" "Question (numeric), Bonolo Health section. Not sent by default."
 * #ff0d6d6a-e276-11e4-900f-080027b662ec "Dispensed" "Bahmni order attribute (Boolean), saved as an obs linked to the drug order when a MedicationDispense is completed."
 

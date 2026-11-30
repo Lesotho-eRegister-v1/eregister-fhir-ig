@@ -75,14 +75,25 @@ its members. So the server retracts what it was sent before.
 | Retail Pharmacy Pickup location Mohales Hoek | `87377aaa-f52a-45fb-90c5-2c3788cc440a` | Pickup sites |
 | Retail Pharmacy Pickup location Mafeteng | `96d64908-3423-4c3b-b8a1-c57fac8968bd` | Pickup sites |
 | Any known drug allergies (*MDR-TB, Any known drug allergies*) | `0ddc8607-586a-4beb-bd78-c22f45a08054` | Yes, No, Unknown |
+| If yes, please specify (the allergy details) | `9e29ee3b-c125-457e-b333-0461db54079a` | Text |
 
 Not sent by default, although they are in the section (published form version 5): *Retail Pharmacy Pickup location
-Maseru*, the three *Outreach/Health Post Pickup location* questions, *If yes, please specify* (drug allergies),
-*Next collection date* and *Days till next collection date*. Add a concept UUID to the property to send it.
+Maseru*, the three *Outreach/Health Post Pickup location* questions, *Next collection date* and *Days till next collection date*. Add a concept UUID to the property to send it.
 
 The defaults in `config.xml` only apply to an instance where the property was never saved. An instance that already
 has the property keeps its saved list: add new UUIDs to it there. The field list is read on every send, so a change
 takes effect without a restart; the existence check runs only at module start.
+
+#### Questions outside the section
+
+`labonfhir.hivFollowUp.formFields` (comma-separated concept UUIDs) lists other questions of the form to send. Default:
+*Return visit date* (`88489023-783b-4021-b7a9-05ca9877bf67`), the next clinical visit date. Each answer becomes a
+**standalone Observation** (no parent, not in any `hasMember`) with the same common elements; a date has day precision.
+A voided answer, or one in a voided group, is re-sent as `entered-in-error`.
+
+They are sent **only when the encounter also has a Bonolo Health section to send**. Every follow-up records a return
+visit date, so otherwise every HIV client would be pushed to the Bonolo server, not just Bonolo clients. Empty sends
+none.
 
 ### Validation and dry run
 
@@ -113,7 +124,8 @@ These are OpenMRS REST endpoints under `/ws/rest/v1`. They work whether or not t
 | `labonfhir.hivFollowUp.activate` | `false` |
 | `labonfhir.hivFollowUp.formName` | `HIV Treatment and Care Follow Up 2026` |
 | `labonfhir.hivFollowUp.bonoloGroupConcept` | `887d6e74-5bda-4dbc-b011-8debcf16abcf` |
-| `labonfhir.hivFollowUp.bonoloFields` | The nine concepts above |
+| `labonfhir.hivFollowUp.bonoloFields` | The ten concepts above |
+| `labonfhir.hivFollowUp.formFields` | `88489023-783b-4021-b7a9-05ca9877bf67` (Return visit date) |
 | `labonfhir.hivFollowUp.observationCategory` | `http://terminology.hl7.org/CodeSystem/observation-category\|social-history` |
 | `labonfhir.hivFollowUp.includeOrders` | `false` |
 | `labonfhir.hivFollowUp.validate` / `sendOnValidationError` | `true` / `false` |
