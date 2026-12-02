@@ -149,14 +149,15 @@ labonfhir-1.3.1-SNAPeRegister.omod   (additions)
     │   ├── ServiceRequests       URI identifier systems, referenced contained Specimen
     │   └── BundleEntries         PUT entries with fullUrl (withdrawn prescription bundle, preview)
     ├── prescription/             Bonolo prescriptions (INT-01)
-    │   ├── PrescriptionEncounterListener   on Encounter CREATED / UPDATED
+    │   ├── PrescriptionEncounterListener   on Encounter CREATED / UPDATED; hands over to the HIV follow-up push
     │   ├── CduPublicationBuilder           one Patient + MedicationRequest + Task bundle per ART drug order
     │   ├── BonoloDirectory                 finds facility, CDU and pickup point on the Bonolo server
     │   ├── PrescriptionSender              POSTs the bundles; failures → failed_task (PRESCRIPTION)
     │   ├── FetchMedicationDispenses        scheduler “Bonolo Fetch Medication Dispenses” (300 s)
     │   └── PrescriptionBundleBuilder       withdrawn design; helpers and the preview endpoint
     └── hivfollowup/              HIV Treatment and Care Follow Up 2026 bundle
-        ├── HivFollowUpEncounterListener    Encounter / Obs / Order events, sends 15 s after the last one
+        ├── HivFollowUpEncounterListener    Encounter / Obs / Order events, sends 15 s after the last one,
+        │                                   then the encounter's prescription
         ├── HivFollowUpBundleBuilder        Patient, Encounters, Practitioners, Locations, Observations (+ orders)
         ├── BonoloObservationMapper         the Bonolo Health section as Observations
         ├── LabServiceRequestMapper, MedicationRequestMapper   orders (labonfhir.hivFollowUp.includeOrders)
@@ -178,7 +179,7 @@ See [Prescription Workflow](prescription-workflow.html) and [HIV Follow-up Push]
 | `LabCreationListener.createLabBundle(Task)` | Uses FHIR2 `FhirTaskService.searchForTasks(_id=task, _include=Task:patient, Task:owner, Task:encounter, Task:based-on)` to gather resources, then adds Location, ServiceRequest supportingInfo Observations (with DISA codes) and DiagnosticReports, and wraps everything in a **transaction Bundle with PUT entries**. |
 | `LabCreationListener.sendTask(Task)` | If `activateFhirPush` is on, sends `client.transaction().withBundle(bundle).execute()`. On exception it writes a `FailedTask(taskUuid, error, isSent=false)`. |
 | `FetchTaskUpdates` | Polls the LIS and imports results (see [Lab Workflow](lab-workflow.html)). Stores the poll time in `task_request`. |
-| `RetryFailedTasks` | For every `failed_task` row it re-reads the Task from FHIR2, rebuilds the bundle and re-POSTs the transaction. On success it sets `is_sent=true`. **eRegister build:** rows also have a type: `LAB` (re-sent to the lab system), `PRESCRIPTION` and `HIV_FOLLOW_UP` (rebuilt from current data and re-sent to the Bonolo server; key = encounter UUID). |
+| `RetryFailedTasks` | For every `failed_task` row it re-reads the Task from FHIR2, rebuilds the bundle and re-POSTs the transaction. On success it sets `is_sent=true`. **eRegister build:** rows also have a type: `LAB` (re-sent to the lab system), `PRESCRIPTION` and `HIV_FOLLOW_UP` (rebuilt from current data and re-sent to the Bonolo server; key = encounter UUID). `HIV_FOLLOW_UP` rows are retried before `PRESCRIPTION` rows. |
 | `FailedTaskResource` | REST resource `v1/failedtask` (OpenMRS 2.*/3.*). Read-only: `GET` list/search (`?sent=true|false`), `GET /{uuid}`. Properties: `uuid`, `taskUuid`, `error`, `isSent`, `display`. Create, update and delete throw "Unimplemented". |
 
 #### Outbound sequence (Order trigger)
@@ -204,6 +205,45 @@ LabCreationListener.sendTask(task)
    └─ IGenericClient.transaction().withBundle(bundle).execute()  ──► POST {lisUrl}  (FHIR transaction)
          └─ on error → failed_task(task_uuid, error, is_sent=false) → RetryFailedTasks (hourly)
 ```
+
+#### Sending order to the Bonolo server (eRegister build)
+
+Two pushes write to `labonfhir.lisUrl`: the [HIV follow-up bundle](hiv-follow-up.html) and the
+[prescription (INT-01)](prescription-workflow.html). Lab orders go to `labonfhir.labUrl` when it is set, as on the
+eRegister instance. **The HIV follow-up bundle of an encounter is sent before its prescription.**
+
+| # | When | Sent to `lisUrl` | Started by |
+|---|---|---|---|
+| 1 | 15 s after the encounter's **last** event | The **HIV follow-up bundle**: `POST Bundle/$validate`, then `POST` the transaction | Encounter, Obs and Order events, combined into one send per save |
+| 2 | Right after 1, in the same thread | The **prescription**: one transaction per ART drug order, one after another. Built then, from the data as saved | Encounter CREATED / UPDATED with drug orders, handed over to the HIV follow-up push |
+| 3 | Every 300 s | Nothing is sent: `GET MedicationDispense` (dispensing read-back) | *Bonolo Fetch Medication Dispenses* |
+| 4 | Every 3600 s | Re-sends `failed_task` rows: `HIV_FOLLOW_UP` first, then `PRESCRIPTION` | *Retry Failed Tasks* |
+
+How the order is kept:
+
+* `PrescriptionEncounterListener` does not send. While the HIV follow-up push runs, it hands the encounter to
+  `HivFollowUpEncounterListener.sendPrescriptionAfter`, which also restarts the encounter's 15-second timer. When the
+  timer fires, `HivFollowUpSender` runs first. Only when it has finished (the server has answered) is
+  `PrescriptionSender` called. A prescription therefore goes about 15 s after the save, not within seconds.
+* "First" means **attempted first**. If the HIV follow-up bundle is skipped (no Bonolo Health section), refused by
+  `$validate`, fails or is only written to a file (dry run), the prescription is still sent. A failed HIV follow-up
+  bundle is retried from `failed_task` on its own.
+* When the HIV follow-up push is off (`labonfhir.hivFollowUp.activate = false`, or its configuration failed the start-up
+  check), prescriptions are sent at once, as before.
+* A prescription waiting in the 15-second window is lost if the module stops then (logged as a warning, not stored in
+  `failed_task`). Saving the encounter again sends it.
+
+Inside a bundle the entry order does not matter: a FHIR server processes a transaction by method (DELETE, POST, PUT,
+GET) and resolves `urn:uuid` references across the whole bundle. The entries are written as:
+
+* **HIV follow-up:** Patient (`POST`, `ifNoneExist`), Practitioner, Location, Encounter, Medication, ServiceRequest,
+  Task, MedicationRequest, Observation, each a `PUT` by id. Medication and ServiceRequest only with
+  `labonfhir.hivFollowUp.includeOrders = true`.
+* **Prescription:** Patient, MedicationRequest, Task, each a `POST` with `ifNoneExist`.
+
+Both bundles create the Patient only if no Patient has its eRegister ID, so whichever arrives first creates it and the
+other reuses it. Sending the HIV follow-up bundle first also means the prescription normally finds the Patient already
+there, which removes the race in which two bundles arriving together could each create one.
 
 #### Inbound sequence (results)
 

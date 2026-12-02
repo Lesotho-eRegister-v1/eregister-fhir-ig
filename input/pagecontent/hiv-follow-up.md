@@ -18,8 +18,9 @@ Artifacts: the [HIV Follow-up Transaction Bundle](StructureDefinition-hiv-follow
 | Start-up check | Every concept in `labonfhir.hivFollowUp.bonoloGroupConcept` and `labonfhir.hivFollowUp.bonoloFields` must exist and not be retired, and the form name must be set. Otherwise the push stays off and the problems are logged as an error. The lab and prescription pushes are not affected |
 | Server | `labonfhir.lisUrl` with its authentication, the same client as the prescription push |
 | Trigger | OpenMRS events Encounter CREATED/UPDATED, Obs CREATED/VOIDED and Order CREATED/VOIDED. Each event names one encounter; the encounter is sent **once, 15 seconds after its last event**, rebuilt from the data as saved then. One Bahmni save fires many events (and an edit voids and re-creates each changed obs), so this sends one bundle per save |
+| Then | The encounter's Bonolo prescription (INT-01), if it has one, is sent **right after** this bundle, in the same thread, whatever this bundle's outcome. See [Sending order](architecture.html#sending-order-to-the-bonolo-server-eregister-build) |
 | Which encounters | Those with obs of the form, recognised by the obs form field path `<form name>.<version>/…` (`labonfhir.hivFollowUp.formName`, default `HIV Treatment and Care Follow Up 2026`). Other encounters are skipped |
-| Retries | An invalid or failed send is stored in `failed_task` (type `HIV_FOLLOW_UP`, key = encounter UUID). *Retry Failed Tasks* (every 3600 s) rebuilds it from current data and re-sends it, but only while the push is on and not in dry run |
+| Retries | An invalid or failed send is stored in `failed_task` (type `HIV_FOLLOW_UP`, key = encounter UUID). *Retry Failed Tasks* (every 3600 s) rebuilds it from current data and re-sends it, but only while the push is on and not in dry run. HIV follow-up rows are retried before prescription rows |
 
 ### What is sent
 

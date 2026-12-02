@@ -38,7 +38,8 @@ uses it (see [Findings](findings.html) P3).
 | Switch | `labonfhir.activatePrescriptionPush = true` **and** `labonfhir.activateFhirPush = true`; takes effect after a module restart |
 | Server | `labonfhir.lisUrl`, with `labonfhir.authType` and `labonfhir.userName` / `labonfhir.password` (Spring bean `labOrderFhirClient`; the name is historical). The client sends resources without FHIR2's HTML narrative |
 | Trigger | OpenMRS event **Encounter CREATED or UPDATED** with drug orders. When an order revises or discontinues an earlier one, the earlier order's encounter is processed too |
-| Retries | A failed send is stored in `failed_task` (type `PRESCRIPTION`, key = encounter UUID) and re-sent by *Retry Failed Tasks* (every 3600 s) |
+| Order | While the [HIV follow-up push](hiv-follow-up.html) runs, the prescription waits for it: it is sent right after the encounter's HIV follow-up bundle, about 15 s after the save, whatever that bundle's outcome. With the HIV follow-up push off it is sent at once. See [Sending order](architecture.html#sending-order-to-the-bonolo-server-eregister-build) |
+| Retries | A failed send is stored in `failed_task` (type `PRESCRIPTION`, key = encounter UUID) and re-sent by *Retry Failed Tasks* (every 3600 s), after the failed HIV follow-up bundles |
 
 ### When a prescription is published
 
